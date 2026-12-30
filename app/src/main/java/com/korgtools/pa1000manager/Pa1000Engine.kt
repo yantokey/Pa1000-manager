@@ -1,62 +1,29 @@
-package com.korgtools.pa1000manager
+fun extractStyleTitlePreview(bytes: ByteArray, maxBytes: Int = 2048): String? {
+    if (bytes.isEmpty()) return null
+    val limit = minOf(bytes.size, maxBytes)
+    val sb = StringBuilder()
+    val candidates = mutableListOf<String>()
 
-import java.io.File
-
-data class ProgramAddress(
-    val msb: Int,
-    val lsb: Int,
-    val pc: Int
-)
-
-data class RemapRule(
-    val from: ProgramAddress,
-    val to: ProgramAddress
-)
-
-class Pa1000Engine {
-
-    fun remapBytes(
-        data: ByteArray,
-        rules: List<RemapRule>
-    ): ByteArray {
-        val output = data.copyOf()
-        if (output.size < 3 || rules.isEmpty()) return output
-
-        val ruleMap = rules.associateBy { it.from }
-        var i = 0
-        while (i <= output.size - 3) {
-            val current = ProgramAddress(
-                msb = output[i].toInt() and 0xFF,
-                lsb = output[i + 1].toInt() and 0xFF,
-                pc = output[i + 2].toInt() and 0xFF
-            )
-            val target = ruleMap[current]
-            if (target != null) {
-                output[i] = target.to.msb.toByte()
-                output[i + 1] = target.to.lsb.toByte()
-                output[i + 2] = target.to.pc.toByte()
-                i += 3
-            } else {
-                i += 1
+    for (i in 0 until limit) {
+        val b = bytes[i].toInt() and 0xFF
+        if (b in 32..126) {
+            sb.append(b.toChar())
+        } else {
+            if (sb.length >= 4) {
+                candidates.add(sb.toString().trim())
             }
+            sb.setLength(0)
         }
-        return output
+    }
+    if (sb.length >= 4) {
+        candidates.add(sb.toString().trim())
     }
 
-    fun remapFile(
-        inputFile: File,
-        outputFile: File,
-        rules: List<RemapRule>
-    ): Int {
-        val raw = inputFile.readBytes()
-        val remapped = remapBytes(raw, rules)
-        outputFile.parentFile?.mkdirs()
-        outputFile.writeBytes(remapped)
-
-        var changes = 0
-        for (idx in raw.indices) {
-            if (raw[idx] != remapped[idx]) changes++
+    return candidates
+        .firstOrNull { token ->
+            token.any { it.isLetter() } &&
+                !token.startsWith("KORG", ignoreCase = true) &&
+                !token.endsWith(".STY", ignoreCase = true)
         }
-        return changes
-    }
+        ?.take(32)
 }
