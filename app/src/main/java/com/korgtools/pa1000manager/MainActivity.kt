@@ -3,81 +3,67 @@ package com.korgtools.pa1000manager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+
+private enum class MainTab(val label: String) {
+    DASHBOARD("Dashboard"),
+    STYLE("Style"),
+    AUTO_LINK("Auto Link"),
+    BACKUP("Backup")
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme {
-                Pa1000App()
+                Pa1000ManagerApp()
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Pa1000App() {
-    var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Dashboard", "Style", "Sound", "Backup")
+private fun Pa1000ManagerApp() {
+    var currentTab by remember { mutableStateOf(MainTab.DASHBOARD) }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Korg PA1000 Manager") },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            )
-        },
         bottomBar = {
             NavigationBar {
-                tabs.forEachIndexed { index, title ->
+                MainTab.entries.forEach { tab ->
                     NavigationBarItem(
-                        selected = selectedTab == index,
-                        onClick = { selectedTab = index },
-                        label = { Text(title) },
-                        icon = {}
+                        selected = currentTab == tab,
+                        onClick = { currentTab = tab },
+                        icon = { Text(tab.label.take(1)) },
+                        label = { Text(tab.label) }
                     )
                 }
             }
         }
-    ) { padding ->
-        when (selectedTab) {
-            0 -> DashboardScreen(modifier = Modifier.padding(padding))
-            1 -> StyleScreen(modifier = Modifier.padding(padding))
-            else -> Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(text = tabs[selectedTab], style = MaterialTheme.typography.headlineSmall)
-                Text(text = "Siap digunakan.")
-            }
+    ) { innerPadding ->
+        val contentModifier = Modifier.padding(innerPadding)
+        when (currentTab) {
+            MainTab.DASHBOARD -> DashboardScreen(modifier = contentModifier)
+            MainTab.STYLE -> StyleScreen(modifier = contentModifier)
+            MainTab.AUTO_LINK -> AutoLinkScreen(
+                modifier = contentModifier,
+                onBackToDashboard = { currentTab = MainTab.DASHBOARD }
+            )
+            MainTab.BACKUP -> AutoLinkScreen(
+                modifier = contentModifier,
+                onBackToDashboard = { currentTab = MainTab.DASHBOARD }
+            )
         }
     }
 }
