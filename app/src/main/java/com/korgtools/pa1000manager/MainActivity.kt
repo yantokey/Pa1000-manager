@@ -7,11 +7,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -26,18 +29,28 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme {
-                Pa1000ManagerApp()
+                Pa1000App()
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Pa1000ManagerApp() {
-    val tabs = listOf("Dashboard", "Style", "Sound", "Backup")
+fun Pa1000App() {
     var selectedTab by remember { mutableIntStateOf(0) }
+    val tabs = listOf("Dashboard", "Style", "Sound", "Backup")
 
     Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Korg PA1000 Manager") },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    titleContentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            )
+        },
         bottomBar = {
             NavigationBar {
                 tabs.forEachIndexed { index, title ->
@@ -50,17 +63,20 @@ private fun Pa1000ManagerApp() {
                 }
             }
         }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(text = "PA1000 Manager", style = MaterialTheme.typography.headlineSmall)
-            Text(text = "Halaman aktif: ${tabs[selectedTab]}")
+    ) { padding ->
+        when (selectedTab) {
+            1 -> StyleScreen(modifier = Modifier.padding(padding))
+            else -> Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(text = tabs[selectedTab], style = MaterialTheme.typography.headlineSmall)
+                Text(text = "Siap digunakan.")
+            }
         }
     }
 }
