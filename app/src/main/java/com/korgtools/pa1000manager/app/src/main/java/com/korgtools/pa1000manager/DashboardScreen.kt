@@ -29,12 +29,14 @@ import androidx.documentfile.provider.DocumentFile
 private data class SetEntry(
     val relativePath: String,
     val isDirectory: Boolean,
-    val sizeBytes: Long
+    val sizeBytes: Long,
+    val styleTitle: String? = null
 )
 
 @Composable
 fun DashboardScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val engine = remember { Pa1000Engine() }
 
     var rootUri by remember { mutableStateOf<Uri?>(null) }
     var rootName by remember { mutableStateOf("Belum ada folder .SET dipilih") }
@@ -58,7 +60,26 @@ fun DashboardScreen(modifier: Modifier = Modifier) {
                     collected.add(SetEntry(path, isDirectory = true, sizeBytes = 0L))
                     walk(child, path)
                 } else {
-                    collected.add(SetEntry(path, isDirectory = false, sizeBytes = child.length()))
+                    val isSty = name.endsWith(".STY", ignoreCase = true)
+                    val titlePreview = if (isSty) {
+                        runCatching {
+                            context.contentResolver.openInputStream(child.uri)?.use { stream ->
+                                val buf = ByteArray(2048)
+                                val read = stream.read(buf)
+                                if (read > 0) engine.extractStyleTitlePreview(buf.copyOf(read)) else null
+                            }
+                        }.getOrNull()
+                    } else {
+                        null
+                    }
+                    collected.add(
+                        SetEntry(
+                            relativePath = path,
+                            isDirectory = false,
+                            sizeBytes = child.length(),
+                            styleTitle = titlePreview
+                        )
+                    )
                 }
             }
         }
@@ -155,6 +176,12 @@ fun DashboardScreen(modifier: Modifier = Modifier) {
                                 text = "${item.sizeBytes} byte",
                                 style = MaterialTheme.typography.bodySmall
                             )
+                            if (!item.styleTitle.isNullOrBlank()) {
+                                Text(
+                                    text = "Judul: ${item.styleTitle}",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
                         }
                     }
                 }
