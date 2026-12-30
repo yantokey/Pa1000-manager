@@ -3,19 +3,24 @@ package com.korgtools.pa1000manager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +33,7 @@ import androidx.documentfile.provider.DocumentFile
 
 private data class SetEntry(
     val relativePath: String,
+    val uri: Uri? = null,
     val isDirectory: Boolean,
     val sizeBytes: Long,
     val styleTitle: String? = null
@@ -44,6 +50,9 @@ fun DashboardScreen(modifier: Modifier = Modifier) {
     var filterMode by remember { mutableStateOf("ALL") }
     var statusText by remember { mutableStateOf("Pilih folder .SET untuk melihat daftar isinya.") }
 
+    var selectedEntry by remember { mutableStateOf<SetEntry?>(null) }
+    var selectedTitles by remember { mutableStateOf<List<String>>(emptyList()) }
+
     fun scanFolder(uri: Uri) {
         val root = DocumentFile.fromTreeUri(context, uri)
         if (root == null || !root.exists()) {
@@ -57,14 +66,14 @@ fun DashboardScreen(modifier: Modifier = Modifier) {
                 val name = child.name ?: "(tanpa nama)"
                 val path = if (prefix.isEmpty()) name else "$prefix/$name"
                 if (child.isDirectory) {
-                    collected.add(SetEntry(path, isDirectory = true, sizeBytes = 0L))
+                    collected.add(SetEntry(path, uri = child.uri, isDirectory = true, sizeBytes = 0L))
                     walk(child, path)
                 } else {
                     val isSty = name.endsWith(".STY", ignoreCase = true)
                     val titlePreview = if (isSty) {
                         runCatching {
                             context.contentResolver.openInputStream(child.uri)?.use { stream ->
-                                val buf = ByteArray(2048)
+                                val buf = ByteArray(65536)
                                 val read = stream.read(buf)
                                 if (read > 0) engine.extractStyleTitlePreview(buf.copyOf(read)) else null
                             }
@@ -75,6 +84,7 @@ fun DashboardScreen(modifier: Modifier = Modifier) {
                     collected.add(
                         SetEntry(
                             relativePath = path,
+                            uri = child.uri,
                             isDirectory = false,
                             sizeBytes = child.length(),
                             styleTitle = titlePreview
@@ -92,6 +102,23 @@ fun DashboardScreen(modifier: Modifier = Modifier) {
         val folderCount = collected.count { it.isDirectory }
         val fileCount = collected.count { !it.isDirectory }
         statusText = "Ditemukan $folderCount folder dan $fileCount file."
+    }
+
+    fun openAllTitles(entry: SetEntry) {
+        val uri = entry.uri ?: return
+        val titles = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                val bytes = stream.readBytes()
+                engine.extractAllStyleTitles(
+                    bytes = bytes,
+                    maxBytes = bytes.size.coerceAtMost(8_000_000),
+                    maxItems = 500
+                )
+            }
+        }.getOrNull().orEmpty()
+
+        selectedEntry = entry
+        selectedTitles = titles
     }
 
     val openTreeLauncher = rememberLauncherForActivityResult(
@@ -165,7 +192,18 @@ fun DashboardScreen(modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             items(displayedEntries, key = { it.relativePath }) { item ->
-                Card(modifier = Modifier.fillMaxWidth()) {
+                val isSty = !item.isDirectory && item.relativePath.endsWith(".STY", ignoreCase = true)
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (isSty) {
+                                Modifier.clickable { openAllTitles(item) }
+                            } else {
+                                Modifier
+                            }
+                        )
+                ) {
                     Column(modifier = Modifier.padding(10.dp)) {
                         Text(
                             text = if (item.isDirectory) "[DIR] ${item.relativePath}" else item.relativePath,
@@ -182,10 +220,51 @@ fun DashboardScreen(modifier: Modifier = Modifier) {
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
+                            if (isSty) {
+                                Text(
+                                    text = "Ketuk untuk lihat semua judul",
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    val activeEntry = selectedEntry
+    if (activeEntry != null) {
+        AlertDialog(
+            onDismissRequest = { selectedEntry = null },
+            title = {
+                Text(
+                    text = "${activeEntry.relativePath} (${selectedTitles.size})",
+                    style = MaterialTheme.typography.titleMedium
+                )
+            },
+            text = {
+                if (selectedTitles.isEmpty()) {
+                    Text("Tidak ada judul teks yang terbaca dari file ini.")
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 420.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        itemsIndexed(selectedTitles) { index, title ->
+                            Text(
+                                text = "${index + 1}. $title",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { selectedEntry = null }) {
+                    Text("Tutup")
+                }
+            }
+        )
     }
 }
